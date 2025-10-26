@@ -165,54 +165,55 @@ namespace WakaTime {
 
       var heartbeatJSON = JsonUtility.ToJson(heartbeat);
 
-      var request = UnityWebRequest.Post(_apiUrl + "users/current/heartbeats?api_key=" + _apiKey, string.Empty);
-      request.uploadHandler = new UploadHandlerRaw(System.Text.Encoding.UTF8.GetBytes(heartbeatJSON));
-      request.SetRequestHeader("Content-Type", "application/json");
+      using(var request = UnityWebRequest.Post(_apiUrl + "users/current/heartbeats?api_key=" + _apiKey, string.Empty)) {
+        request.uploadHandler = new UploadHandlerRaw(System.Text.Encoding.UTF8.GetBytes(heartbeatJSON));
+        request.SetRequestHeader("Content-Type", "application/json");
 
-      _heartbeatRequestInFlight = true;
+        _heartbeatRequestInFlight = true;
 
-      var op = request.SendWebRequest();
-      var tcs = new TaskCompletionSource<bool>();
-      op.completed += _ => tcs.TrySetResult(true);
-      await tcs.Task;
+        var op = request.SendWebRequest();
+        var tcs = new TaskCompletionSource<bool>();
+        op.completed += _ => tcs.TrySetResult(true);
+        await tcs.Task;
 
-      _lastHeartbeatCompletedAt = (float) DateTime.UtcNow.Subtract(new DateTime(1970, 1, 1)).TotalSeconds;
-      _heartbeatRequestInFlight = false;
+        _lastHeartbeatCompletedAt = (float) DateTime.UtcNow.Subtract(new DateTime(1970, 1, 1)).TotalSeconds;
+        _heartbeatRequestInFlight = false;
 
-      if (request.downloadHandler.text == string.Empty) {
-        Debug.LogWarning(
-          "<HackaTime> Network is unreachable. Consider disabling completely if you're working offline");
-      } else {
-        if (_debug)
-          Debug.Log("<HackaTime> Got response\n" + request.downloadHandler.text);
-        var response =
-          JsonUtility.FromJson<Response<HeartbeatResponse>>(
-            request.downloadHandler.text);
+        if (request.downloadHandler.text == string.Empty) {
+          Debug.LogWarning(
+            "<HackaTime> Network is unreachable. Consider disabling completely if you're working offline");
+        } else {
+          if (_debug)
+            Debug.Log("<HackaTime> Got response\n" + request.downloadHandler.text);
+          var response =
+            JsonUtility.FromJson<Response<HeartbeatResponse>>(
+              request.downloadHandler.text);
 
-        if (response.error != null) {
-          if (response.error == "Duplicate") {
-            if (_debug) Debug.LogWarning("<HackaTime> Duplicate heartbeat");
+          if (response.error != null) {
+            if (response.error == "Duplicate") {
+              if (_debug) Debug.LogWarning("<HackaTime> Duplicate heartbeat");
+            }
+            else {
+              Debug.LogError(
+                "<HackaTime> Failed to send heartbeat to HackaTime!\n" +
+                response.error);
+            }
           }
           else {
-            Debug.LogError(
-              "<HackaTime> Failed to send heartbeat to HackaTime!\n" +
-              response.error);
+            if (_debug) Debug.Log("<HackaTime> Sent heartbeat!");
+            _lastHeartbeat = response.data;
           }
         }
-        else {
-          if (_debug) Debug.Log("<HackaTime> Sent heartbeat!");
-          _lastHeartbeat = response.data;
-        }
-      }
 
-      _cooldownActive = true;
-      await Task.Delay(TimeSpan.FromSeconds(MIN_HEARTBEAT_INTERVAL_SECONDS));
-      _cooldownActive = false;
-      if (_pendingHeartbeatRequested) {
-        var pf = _pendingFromSave;
-        _pendingHeartbeatRequested = false;
-        _pendingFromSave = false;
-        SendHeartbeat(pf);
+        _cooldownActive = true;
+        await Task.Delay(TimeSpan.FromSeconds(MIN_HEARTBEAT_INTERVAL_SECONDS));
+        _cooldownActive = false;
+        if (_pendingHeartbeatRequested) {
+          var pf = _pendingFromSave;
+          _pendingHeartbeatRequested = false;
+          _pendingFromSave = false;
+          SendHeartbeat(pf);
+        }
       }
     }
 
